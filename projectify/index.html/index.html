@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BeatReaper
+  </title>
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <style>
+    /* ==== Base Styles: clean and readable ==== */
+    :root {
+      --bg: #0f1220;
+      --panel: #171a2b;
+      --panel-2: #1d2140;
+      --text: #e9edf1;
+      --muted: #aeb6c2;
+      --accent: #7dd3fc;
+      --accent-2: #a78bfa;
+      --ok: #34d399;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --border: #2a2f4a;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text); background: radial-gradient(1200px 800px at 10% 10%, #151936 0%, var(--bg) 60%);
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: blur(8px);
+      background: rgba(15,18,32,.6);
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 12px 16px; }
+    h1 { font-size: 20px; margin: 0 0 8px; letter-spacing: .2px; }
+    .sub { color: var(--muted); font-size: 13px; }
+
+    /* ==== Controls row ==== */
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
+    }
+    .btn {
+      appearance: none; border: 1px solid var(--border);
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      color: var(--text); padding: 10px 14px; border-radius: 12px;
+      font-size: 14px; cursor: pointer; transition: transform .05s ease, border-color .2s ease;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn:active { transform: translateY(1px); }
+    .btn.secondary { border-style: dashed; }
+    .badge { font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+
+    /* ==== Layout: 2 columns split window ==== */
+    .grid {
+      display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 12px auto 40px;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card { background: linear-gradient(180deg, var(--panel), var(--panel-2)); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+      overflow: hidden; display: flex; flex-direction: column; }
+    .card h2 { margin: 0; font-size: 16px; padding: 12px 14px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,.12); }
+    .card .content { padding: 12px; }
+
+    /* ==== Bluetooth list ==== */
+    .devices { display: grid; gap: 10px; margin-top: 12px; }
+    .device {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+      padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.02);
+    }
+    .device h4 { margin: 0; font-size: 14px; }
+    .device .meta { color: var(--muted); font-size: 12px; }
+    .device .actions { display: flex; gap: 8px; }
+
+    .status { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); }
+    .status.ok { color: #0b5137; background: rgba(52,211,153,.2); border-color: rgba(52,211,153,.4); }
+    .status.warn { color: #55350b; background: rgba(245,158,11,.2); border-color: rgba(245,158,11,.4); }
+    .status.bad { color: #5b1111; background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.35); }
+
+    /* ==== Spotify pane ==== */
+    .spotify-controls { display: flex; gap: 8px; margin-bottom: 10px; }
+    input[type="text"] {
+      flex: 1; border: 1px solid var(--border); background: rgba(255,255,255,.03); color: var(--text);
+      padding: 10px 12px; border-radius: 12px; outline: none; font-size: 14px;
+    }
+    iframe { width: 100%; border: 0; border-radius: 12px; }
+
+    /* ==== Game canvas ==== */
+    #gameCanvas { width: 100%; height: 360px; background: #0b1024; border: 1px solid var(--border); border-radius: 12px; display: block; }
+    .keys { color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+    footer { text-align: center; color: var(--muted); font-size: 12px; padding: 22px 0 30px; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Multi‑Bluetooth + Spotify + Games</h1>
+      <div class="sub">Demo built with pure HTML/CSS/JS. <span class="badge">Works best in Chrome over HTTPS</span></div>
+      <div class="controls">
+        <button id="addDeviceBtn" class="btn">➕ Add Bluetooth Device</button>
+        <button id="disconnectAllBtn" class="btn secondary">⏏️ Disconnect All</button>
+        <span class="sub">Note: Web Bluetooth is for data (BLE). Browsers cannot stream audio to multiple headphones. This demo connects to multiple BLE devices without touching your audio routing.</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left: Spotify window -->
+    <section class="card">
+      <h2>🎧 Spotify Window</h2>
+      <div class="content">
+        <div class="spotify-controls">
+          <input id="spotifyUrl" type="text" placeholder="Paste your Spotify playlist link (e.g. https://open.spotify.com/playlist/...)" />
+          <button id="loadSpotifyBtn" class="btn">Load</button>
+        </div>
+        <div id="spotifyError" class="sub" style="color:#ffb4b4; display:none;">Please paste a valid Spotify <b>playlist</b> link.</div>
+        <iframe id="spotifyFrame" src="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+      </div>
+    </section>
+
+    <!-- Right: Games window -->
+    <section class="card">
+      <h2>🎮 Games Window (Mini Pong)</h2>
+      <div class="content">
+        <canvas id="gameCanvas" width="720" height="360"></canvas>
+        <div class="keys">Controls: <b>W/S</b> or <b>Arrow ↑/↓</b> for paddles. First to 7 wins.</div>
+      </div>
+    </section>
+
+    <!-- Full-width: Bluetooth devices list -->
+    <section class="card" style="grid-column: 1 / -1;">
+      <h2>🔵 Connected Bluetooth Devices</h2>
+      <div class="content">
+        <div id="btSupport" class="sub"></div>
+        <div class="devices" id="devices"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Built for learning. To use Web Bluetooth, serve this file over HTTPS (or localhost) in a Chromium based browser.
+  </footer>
+
+  <script>
+    // =========================
+    // Spotify logic (playlist)
+    // =========================
+    const spotifyUrlInput = document.getElementById('spotifyUrl');
+    const loadSpotifyBtn = document.getElementById('loadSpotifyBtn');
+    const spotifyFrame = document.getElementById('spotifyFrame');
+    const spotifyError = document.getElementById('spotifyError');
+
+    function toSpotifyEmbed(url) {
+      // Accept URLs like:
+      // https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
+      // https://open.spotify.com/playlist/ID?si=...
+      try {
+        const u = new URL(url);
+        const parts = u.pathname.split('/').filter(Boolean);
+        if (u.hostname.includes('open.spotify.com') && parts[0] === 'playlist' && parts[1]) {
+          const id = parts[1];
+          return `https://open.spotify.com/embed/playlist/${id}`;
+        }
+      } catch (e) { /* invalid URL */ }
+      return null;
+    }
+
+    loadSpotifyBtn.addEventListener('click', () => {
+      const embed = toSpotifyEmbed(spotifyUrlInput.value.trim());
+      if (!embed) {
+        spotifyError.style.display = 'block';
+        spotifyFrame.src = '';
+        return;
+      }
+      spotifyError.style.display = 'none';
+      spotifyFrame.src = embed;
+    });
+
+    // =========================
+    // Minimal multi‑device Bluetooth manager (BLE data only)
+    // =========================
+    const btSupport = document.getElementById('btSupport');
+    const addDeviceBtn = document.getElementById('addDeviceBtn');
+    const disconnectAllBtn = document.getElementById('disconnectAllBtn');
+    const listEl = document.getElementById('devices');
+
+    const deviceStore = new Map(); // id -> { device, server, connectedAt }
+
+    function renderDevices() {
+      listEl.innerHTML = '';
+      if (deviceStore.size === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'sub';
+        empty.textContent = 'No devices connected yet. Click "Add Bluetooth Device" to pair.';
+        listEl.appendChild(empty);
+        return;
+      }
+      [...deviceStore.values()].forEach(entry => {
+        const { device, server, connectedAt } = entry;
+        const row = document.createElement('div');
+        row.className = 'device';
+
+        const left = document.createElement('div');
+        const title = document.createElement('h4');
+        title.textContent = device.name || 'Unnamed device';
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const status = server?.connected ? 'Connected' : 'Disconnected';
+        meta.textContent = `${status} • id: ${device.id || 'n/a'} • paired: ${new Date(connectedAt).toLocaleTimeString()}`;
+        left.appendChild(title); left.appendChild(meta);
+
+        const right = document.createElement('div');
+        right.className = 'actions';
+        const statusBadge = document.createElement('span');
+        statusBadge.className = 'status ' + (server?.connected ? 'ok' : 'bad');
+        statusBadge.textContent = server?.connected ? '● Connected' : '○ Disconnected';
+
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = server?.connected ? 'Disconnect' : 'Reconnect';
+        btn.addEventListener('click', async () => {
+          try {
+            if (server?.connected) {
+              device.gatt.disconnect();
+            } else {
+              const srv = await device.gatt.connect();
+              entry.server = srv;
+            }
+            renderDevices();
+          } catch (err) {
+            alert('Bluetooth error: ' + err);
+          }
+        });
+
+        right.appendChild(statusBadge);
+        right.appendChild(btn);
+        row.appendChild(left);
+        row.appendChild(right);
+        listEl.appendChild(row);
+      });
+    }
+
+    function checkSupport() {
+      if (!('bluetooth' in navigator)) {
+        btSupport.innerHTML = '❌ Your browser does not support Web Bluetooth. Use Chrome/Edge on desktop over HTTPS.';
+        return false;
+      }
+      btSupport.innerHTML = '✅ Web Bluetooth available. You can connect to multiple BLE devices (data only).';
+      return true;
+    }
+
+    addDeviceBtn.addEventListener('click', async () => {
+      if (!checkSupport()) return;
+      try {
+        // You can restrict by filters/services for specific devices.
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [] // add UUIDs if you plan to read/write characteristics
+        });
+
+        device.addEventListener('gattserverdisconnected', () => {
+          const entry = deviceStore.get(device.id);
+          if (entry) entry.server = null;
+          renderDevices();
+        });
+
+        const server = await device.gatt.connect();
+        deviceStore.set(device.id, { device, server, connectedAt: Date.now() });
+        renderDevices();
+      } catch (err) {
+        if (err?.name !== 'NotFoundError') {
+          alert('Bluetooth error: ' + err.message);
+        }
+      }
+    });
+
+    disconnectAllBtn.addEventListener('click', () => {
+      for (const { device } of deviceStore.values()) {
+        try { device.gatt.disconnect(); } catch {}
+      }
+      renderDevices();
+    });
+
+    checkSupport();
+    renderDevices();
+
+    // =========================
+    // Simple Pong game (self‑contained)
+    // =========================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      p1: { x: 12, y: canvas.height/2 - 35, w: 10, h: 70, dy: 0 },
+      p2: { x: canvas.width - 22, y: canvas.height/2 - 35, w: 10, h: 70, dy: 0 },
+      ball: { x: canvas.width/2, y: canvas.height/2, r: 7, dx: 3, dy: 2 },
+      score: { p1: 0, p2: 0 },
+      running: true
+    };
+
+    const keys = {};
+    addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+    function update(){
+      // paddles
+      state.p1.dy = (keys['w']||keys['arrowup']) ? -5 : (keys['s']||keys['arrowdown']) ? 5 : 0;
+      state.p2.dy = (keys['arrowup']||keys['w']) ? -5 : (keys['arrowdown']||keys['s']) ? 5 : 0; // simple mirror control for 1‑player fun
+      state.p1.y = clamp(state.p1.y + state.p1.dy, 0, canvas.height - state.p1.h);
+      state.p2.y = clamp(state.p2.y + state.p2.dy, 0, canvas.height - state.p2.h);
+
+      // ball
+      state.ball.x += state.ball.dx;
+      state.ball.y += state.ball.dy;
+
+      // top/bottom bounce
+      if (state.ball.y - state.ball.r < 0 || state.ball.y + state.ball.r > canvas.height) {
+        state.ball.dy *= -1;
+      }
+
+      // paddle collisions
+      const b = state.ball;
+      const p1 = state.p1, p2 = state.p2;
+
+      if (b.x - b.r < p1.x + p1.w && b.y > p1.y && b.y < p1.y + p1.h) {
+        b.dx = Math.abs(b.dx) + 0.2; // speed up slightly
+        b.dy += (Math.random() - .5) * 1.5;
+      }
+      if (b.x + b.r > p2.x && b.y > p2.y && b.y < p2.y + p2.h) {
+        b.dx = -Math.abs(b.dx) - 0.2;
+        b.dy += (Math.random() - .5) * 1.5;
+      }
+
+      // scoring
+      if (b.x < 0) { state.score.p2++; resetBall(1); }
+      if (b.x > canvas.width) { state.score.p1++; resetBall(-1); }
+
+      if (state.score.p1 >= 7 || state.score.p2 >= 7) {
+        state.running = false;
+      }
+    }
+
+    function resetBall(dir){
+      state.ball.x = canvas.width/2; state.ball.y = canvas.height/2;
+      state.ball.dx = 3 * (dir || (Math.random() > .5 ? 1 : -1));
+      state.ball.dy = 2 * (Math.random() > .5 ? 1 : -1);
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width, canvas.height);
+      // middle line
+      ctx.globalAlpha = .2; ctx.fillStyle = '#fff';
+      for (let y=0; y<canvas.height; y+=18) ctx.fillRect(canvas.width/2-2, y, 4, 10);
+      ctx.globalAlpha = 1;
+
+      // paddles & ball
+      ctx.fillStyle = '#e9edf1';
+      ctx.fillRect(state.p1.x, state.p1.y, state.p1.w, state.p1.h);
+      ctx.fillRect(state.p2.x, state.p2.y, state.p2.w, state.p2.h);
+      ctx.beginPath(); ctx.arc(state.ball.x, state.ball.y, state.ball.r, 0, Math.PI*2); ctx.fill();
+
+      // score
+      ctx.font = '20px system-ui'; ctx.fillText(state.score.p1, canvas.width/2 - 40, 26);
+      ctx.fillText(state.score.p2, canvas.width/2 + 28, 26);
+
+      if (!state.running) {
+        ctx.font = '28px system-ui';
+        const txt = state.score.p1 > state.score.p2 ? 'Left wins!' : 'Right wins!';
+        const w = ctx.measureText(txt).width;
+        ctx.fillText(txt, canvas.width/2 - w/2, canvas.height/2);
+        ctx.font = '16px system-ui';
+        const hint = 'Press R to restart';
+        const w2 = ctx.measureText(hint).width;
+        ctx.fillText(hint, canvas.width/2 - w2/2, canvas.height/2 + 26);
+      }
+    }
+
+    addEventListener('keydown', e => {
+      if (e.key.toLowerCase() === 'r' && !state.running) {
+        state.score.p1 = state.score.p2 = 0; state.running = true; resetBall();
+      }
+    });
+
+    function loop(){
+      if (state.running) update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
